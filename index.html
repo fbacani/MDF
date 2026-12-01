@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setlist do Show</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --panel:#fff; --line:#e4e7ec; --text:#16181d;
+    --muted:#78808c; --accent:#2f6df6; --danger:#d64545;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--text); font-size:15px;
+    font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+    padding:24px 16px 64px; -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:1080px;margin:0 auto}
+  .head{margin-bottom:16px}
+  .head-fields{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .title-input{
+    flex:1 1 320px; font-size:22px; font-weight:700; padding:10px 14px;
+    border:1px solid var(--line); border-radius:10px; background:var(--panel);
+    color:inherit; font-family:inherit;
+  }
+  .date-input{
+    padding:10px 12px; border:1px solid var(--line); border-radius:10px;
+    background:var(--panel); color:inherit; font-family:inherit; font-size:15px;
+  }
+  .title-input:focus,.date-input:focus{outline:2px solid var(--accent); outline-offset:-1px}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{
+    border:1px solid var(--line); background:var(--panel); color:inherit;
+    padding:9px 14px; border-radius:9px; font-size:14px; font-weight:600;
+    cursor:pointer; font-family:inherit; transition:.15s;
+  }
+  .btn:hover{background:#eef1f6}
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  .btn.primary:hover{background:#255fd6}
+  .btn.danger{color:var(--danger)}
+  .btn.danger:hover{background:#fdeeee}
+
+  .tablecard{
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    box-shadow:0 1px 3px rgba(16,24,40,.06);
+  }
+  .table-scroll{overflow-x:auto; border-radius:12px}
+  table{width:100%; border-collapse:collapse; min-width:760px}
+
+  thead th{
+    background:#f8f9fb; border-bottom:1px solid var(--line);
+    text-align:left; font-weight:600; padding:0;
+  }
+  th.num-col, td.num{
+    width:46px; min-width:46px; text-align:center; color:var(--muted);
+    font-size:13px; font-variant-numeric:tabular-nums;
+  }
+  td.num{border-bottom:1px solid var(--line)}
+  th.act-col, td.actions{
+    width:158px; min-width:158px; text-align:right; padding-right:8px;
+    border-left:1px solid var(--line);
+    position:sticky; right:0; background:var(--panel);
+  }
+  th.act-col{background:#f8f9fb}
+  td.actions{border-bottom:1px solid var(--line); white-space:nowrap}
+
+  th.col-head{position:relative; padding:0; min-width:110px}
+  th.col-head input.col-name{
+    width:100%; border:0; background:transparent; font:inherit; font-weight:600;
+    padding:11px 26px 11px 12px; color:inherit;
+  }
+  th.col-head input.col-name:focus{outline:none; background:#eef4ff}
+  .del-col{
+    position:absolute; right:4px; top:50%; transform:translateY(-50%);
+    opacity:0; transition:.15s;
+  }
+  th.col-head:hover .del-col{opacity:1}
+
+  .icon-btn{
+    border:0; background:transparent; color:var(--muted); cursor:pointer;
+    width:26px; height:26px; border-radius:6px; font-size:13px; line-height:1;
+    display:inline-flex; align-items:center; justify-content:center;
+    padding:0; font-family:inherit;
+  }
+  .icon-btn:hover{background:#eef1f6; color:var(--text)}
+  .icon-btn.danger:hover{background:#fdeeee; color:var(--danger)}
+  .handle{cursor:grab; font-size:15px}
+  .handle:active{cursor:grabbing}
+
+  td{padding:0; border-bottom:1px solid var(--line)}
+  tbody tr:last-child td{border-bottom:0}
+  input.cell{
+    width:100%; border:0; background:transparent; font:inherit; color:inherit;
+    padding:10px 12px;
+  }
+  input.cell:focus{outline:none; background:#eef4ff; box-shadow:inset 0 0 0 2px var(--accent)}
+  tbody tr:hover td{background:#fafbfd}
+
+  tr.dragging td{opacity:.4}
+  tr.drop-above td{box-shadow:inset 0 2px 0 var(--accent)}
+  tr.drop-below td{box-shadow:inset 0 -2px 0 var(--accent)}
+
+  .empty{padding:26px 16px; text-align:center; color:var(--muted)}
+  .hint{color:var(--muted); font-size:13px; margin:14px 2px 0}
+  .grip{font-weight:700}
+  .count{color:var(--muted); font-size:13px; margin:6px 2px 0}
+
+  @media print{
+    body{background:#fff; padding:0; font-size:12px}
+    .toolbar,.hint,.count,.actions,th.act-col,.del-col{display:none !important}
+    .tablecard{box-shadow:none; border:1px solid #ccc; border-radius:0}
+    .table-scroll{overflow:visible}
+    table{min-width:0}
+    input{background:transparent !important; box-shadow:none !important}
+    thead th{background:#f2f2f2 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact}
+    tr{page-break-inside:avoid}
+    td.actions, th.act-col{display:none !important}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <div class="head-fields">
+      <input id="title" class="title-input" placeholder="Nome do show / evento">
+      <input id="date" type="date" class="date-input">
+    </div>
+    <div class="toolbar">
+      <button id="btnAddRow" class="btn primary">+ Música</button>
+      <button id="btnAddCol" class="btn">+ Coluna</button>
+      <button id="btnImport" class="btn">Importar CSV</button>
+      <button id="btnPrint" class="btn">Imprimir</button>
+      <button id="btnCsv" class="btn">Exportar CSV</button>
+      <button id="btnClear" class="btn danger">Limpar</button>
+      <input type="file" id="fileInput" accept=".csv,text/csv" hidden>
+    </div>
+  </header>
+
+  <div class="tablecard">
+    <div class="table-scroll">
+      <table>
+        <thead><tr id="headRow"></tr></thead>
+        <tbody id="body"></tbody>
+      </table>
+    </div>
+    <div id="empty" class="empty" hidden>Nenhuma música ainda. Clique em "+ Música" ou "Importar CSV".</div>
+  </div>
+
+  <p class="hint">Arraste pelo <span class="grip">⠿</span> para reordenar — ou use ▲ ▼. Tudo é salvo automaticamente neste navegador.</p>
+  <p class="count" id="count"></p>
+</div>
+<div id="datalists" hidden></div>
+
+<script>
+(function(){
+  'use strict';
+
+  var STORAGE_KEY = 'setlist-app-v1';
+  function uid(){ return Math.random().toString(36).slice(2,9); }
+
+  function defaultState(){
+    return {
+      title:'',
+      date:'',
+      columns:[
+        {id:'col_song',    name:'Música'},
+        {id:'col_singer',  name:'Cantora'},
+        {id:'col_key',     name:'Tom'},
+        {id:'col_rhythm',  name:'Ritmo'},
+        {id:'col_rhythm2', name:'Ritmo 2'}
+      ],
+      rows:[{id:uid(),values:{}},{id:uid(),values:{}},{id:uid(),values:{}}]
+    };
+  }
+
+  function normalize(s){
+    if(!s || typeof s !== 'object') return defaultState();
+    if(!Array.isArray(s.columns) || !s.columns.length) s.columns = defaultState().columns;
+    if(!Array.isArray(s.rows)) s.rows = [];
+    s.columns = s.columns.map(function(c){
+      return {id: c.id || ('c_' + uid()), name: (c.name || 'Coluna')};
+    });
+    s.rows = s.rows.map(function(r){
+      return {
+        id: r.id || uid(),
+        values: (r.values && typeof r.values === 'object') ? r.values : {}
+      };
+    });
+    s.title = typeof s.title === 'string' ? s.title : '';
+    s.date  = typeof s.date  === 'string' ? s.date  : '';
+    return s;
+  }
+
+  var state;
+  try {
+    state = normalize(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'));
+  } catch(e){ state = defaultState(); }
+
+  function save(){
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e){}
+  }
+
+  /* ---------- elementos ---------- */
+  var headRow  = document.getElementById('headRow');
+  var bodyEl   = document.getElementById('body');
+  var emptyEl  = document.getElementById('empty');
+  var countEl  = document.getElementById('count');
+  var dlHolder = document.getElementById('datalists');
+  var titleInput = document.getElementById('title');
+  var dateInput  = document.getElementById('date');
+  var fileInput  = document.getElementById('fileInput');
+
+  titleInput.value = state.title;
+  dateInput.value  = state.date;
+  titleInput.addEventListener('input', function(){ state.title = titleInput.value; save(); });
+  dateInput.addEventListener('input',  function(){ state.date  = dateInput.value;  save(); });
+
+  /* ---------- datalists (sugestões) ---------- */
+  function refreshDatalists(){
+    dlHolder.innerHTML = '';
+    state.columns.forEach(function(col){
+      var dl = document.createElement('datalist');
+      dl.id = 'dl-' + col.id;
+      var set = {};
+      state.rows.forEach(function(r){
+        var v = String(r.values[col.id] == null ? '' : r.values[col.id]).trim();
+        if(v) set[v] = true;
+      });
+      Object.keys(set).sort(function(a,b){
+        return a.localeCompare(b,'pt-BR',{sensitivity:'base'});
+      }).forEach(function(v){
+        var o = document.createElement('option');
+        o.value = v;
+        dl.appendChild(o);
+      });
+      dlHolder.appendChild(dl);
+    });
+  }
+
+  /* ---------- render ---------- */
+  function render(){
+    var active = document.activeElement;
+    var focusInfo = (active && active.classList && active.classList.contains('cell'))
+      ? {row: active.dataset.row, col: active.dataset.col} : null;
+
+    headRow.textContent = '';
+    var thNum = document.createElement('th');
+    thNum.className = 'num-col';
+    thNum.textContent = '#';
+    headRow.appendChild(thNum);
+
+    state.columns.forEach(function(col){
+      var th = document.createElement('th');
+      th.className = 'col-head';
+
+      var input = document.createElement('input');
+      input.className = 'col-name';
+      input.value = col.name;
+      input.title = 'Clique para renomear a coluna';
+      input.dataset.col = col.id;
+      input.addEventListener('input', function(){ col.name = input.value; save(); });
+      input.addEventListener('keydown', function(e){
+        if(e.key === 'Enter'){ e.preventDefault(); input.blur(); }
+      });
+
+      var del = document.createElement('button');
+      del.className = 'icon-btn del-col';
+      del.type = 'button';
+      del.textContent = '×';
+      del.title = 'Excluir coluna';
+      del.tabIndex = -1;
+      del.addEventListener('click', function(){ deleteColumn(col.id); });
+
+      th.appendChild(input);
+      th.appendChild(del);
+      headRow.appendChild(th);
+    });
+
+    var thAct = document.createElement('th');
+    thAct.className = 'act-col';
+    headRow.appendChild(thAct);
+
+    bodyEl.textContent = '';
+    state.rows.forEach(function(row, i){
+      bodyEl.appendChild(buildRow(row, i));
+    });
+
+    emptyEl.hidden = state.rows.length > 0;
+
+    var total = state.rows.filter(function(r){
+      return Object.keys(r.values).some(function(k){
+        return String(r.values[k] == null ? '' : r.values[k]).trim() !== '';
+      });
+    }).length;
+    countEl.textContent = total + (total === 1 ? ' música na setlist' : ' músicas na setlist');
+
+    refreshDatalists();
+
+    if(focusInfo){
+      var el = bodyEl.querySelector('tr[data-id="' + focusInfo.row + '"] input.cell[data-col="' + focusInfo.col + '"]');
+      if(el){ el.focus(); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} }
+    }
+  }
+
+  /* ---------- linha ---------- */
+  var dragRowId = null;
+
+  function buildRow(row, index){
+    var tr = document.createElement('tr');
+    tr.dataset.id = row.id;
+    tr.draggable = false;
+
+    var tdNum = document.createElement('td');
+    tdNum.className = 'num';
+    tdNum.textContent = String(index + 1);
+    tr.appendChild(tdNum);
+
+    state.columns.forEach(function(col){
+      var td = document.createElement('td');
+      var input = document.createElement('input');
+      input.className = 'cell';
+      input.type = 'text';
+      input.value = row.values[col.id] == null ? '' : row.values[col.id];
+      input.setAttribute('list', 'dl-' + col.id);
+      input.dataset.col = col.id;
+      input.dataset.row = row.id;
+
+      input.addEventListener('input', function(){
+        row.values[col.id] = input.value;
+        save();
+      });
+      input.addEventListener('change', refreshDatalists);
+      input.addEventListener('keydown', function(e){
+        if(e.key === 'Enter'){
+          e.preventDefault();
+          var dir = e.shiftKey ? -1 : 1;
+          var ri = state.rows.indexOf(row);
+          var next = state.rows[ri + dir];
+          if(next){
+            var el = bodyEl.querySelector('tr[data-id="' + next.id + '"] input.cell[data-col="' + col.id + '"]');
+            if(el){ el.focus(); try{ el.select(); }catch(err){} }
+          } else if(dir === 1){
+            addRow(col.id);
+          }
+        }
+      });
+
+      td.appendChild(input);
+      tr.appendChild(td);
+    });
+
+    var tdAct = document.createElement('td');
+    tdAct.className = 'actions';
+    tdAct.innerHTML =
+      '<button class="icon-btn handle" type="button" tabindex="-1" title="Arrastar para reordenar">⠿</button>' +
+      '<button class="icon-btn" type="button" tabindex="-1" data-act="up"   title="Subir">▲</button>' +
+      '<button class="icon-btn" type="button" tabindex="-1" data-act="down" title="Descer">▼</button>' +
+      '<button class="icon-btn" type="button" tabindex="-1" data-act="dup"  title="Duplicar">⧉</button>' +
+      '<button class="icon-btn danger" type="button" tabindex="-1" data-act="del" title="Excluir">✕</button>';
+    tr.appendChild(tdAct);
+
+    tdAct.addEventListener('click', function(e){
+      var btn = e.target.closest('button[data-act]');
+      if(!btn) return;
+      var act = btn.dataset.act;
+      if(act === 'up')        moveByOffset(row.id, -1);
+      else if(act === 'down') moveByOffset(row.id,  1);
+      else if(act === 'dup')  duplicateRow(row.id);
+      else if(act === 'del')  deleteRow(row.id);
+    });
+
+    var handle = tdAct.querySelector('.handle');
+    handle.addEventListener('mousedown', function(){ tr.draggable = true; });
+    handle.addEventListener('mouseup',   function(){ tr.draggable = false; });
+
+    tr.addEventListener('dragstart', function(e){
+      if(!tr.draggable){ e.preventDefault(); return; }
+      dragRowId = row.id;
+      e.dataTransfer.effectAllowed = 'move';
+      try{ e.dataTransfer.setData('text/plain', row.id); }catch(err){}
+      tr.classList.add('dragging');
+    });
+
+    tr.addEventListener('dragend', function(){
+      tr.draggable = false;
+      tr.classList.remove('dragging');
+      dragRowId = null;
+      clearDropMarks();
+    });
+
+    tr.addEventListener('dragover', function(e){
+      if(!dragRowId || dragRowId === row.id) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      clearDropMarks(tr);
+      var rect = tr.getBoundingClientRect();
+      var above = (e.clientY - rect.top) < rect.height / 2;
+      tr.classList.add(above ? 'drop-above' : 'drop-below');
+    });
+
+    tr.addEventListener('dragleave', function(){
+      tr.classList.remove('drop-above','drop-below');
+    });
+
+    tr.addEventListener('drop', function(e){
+      if(!dragRowId || dragRowId === row.id) return;
+      e.preventDefault();
+      var rect = tr.getBoundingClientRect();
+      var above = (e.clientY - rect.top) < rect.height / 2;
+      moveRow(dragRowId, row.id, above);
+    });
+
+    return tr;
+  }
+
+  function clearDropMarks(except){
+    Array.prototype.forEach.call(bodyEl.querySelectorAll('tr'), function(t){
+      if(t !== except) t.classList.remove('drop-above','drop-below');
+    });
+  }
+
+  document.addEventListener('mouseup', function(){
+    Array.prototype.forEach.call(bodyEl.querySelectorAll('tr[draggable="true"]'), function(t){
+      t.draggable = false;
+    });
+  });
+
+  /* ---------- operações ---------- */
+  function moveRow(fromId, toId, insertBefore){
+    if(fromId === toId) return;
+    var fromIdx = state.rows.findIndex(function(r){ return r.id === fromId; });
+    if(fromIdx < 0) return;
+    var item = state.rows.splice(fromIdx, 1)[0];
+    var toIdx = state.rows.findIndex(function(r){ return r.id === toId; });
+    if(toIdx < 0){ state.rows.splice(fromIdx, 0, item); return; }
+    state.rows.splice(insertBefore ? toIdx : toIdx + 1, 0, item);
+    save(); render();
+  }
+
+  function moveByOffset(id, delta){
+    var i = state.rows.findIndex(function(r){ return r.id === id; });
+    var j = i + delta;
+    if(i < 0 || j < 0 || j >= state.rows.length) return;
+    var tmp = state.rows[i];
+    state.rows[i] = state.rows[j];
+    state.rows[j] = tmp;
+    save(); render();
+  }
+
+  function duplicateRow(id){
+    var i = state.rows.findIndex(function(r){ return r.id === id; });
+    if(i < 0) return;
+    var copy = {id: uid(), values: Object.assign({}, state.rows[i].values)};
+    state.rows.splice(i + 1, 0, copy);
+    save(); render();
+  }
+
+  function deleteRow(id){
+    var i = state.rows.findIndex(function(r){ return r.id === id; });
+    if(i < 0) return;
+    var hasContent = Object.keys(state.rows[i].values).some(function(k){
+      return String(state.rows[i].values[k] == null ? '' : state.rows[i].values[k]).trim() !== '';
+    });
+    if(hasContent && !confirm('Excluir esta música da setlist?')) return;
+    state.rows.splice(i, 1);
+    save(); render();
+  }
+
+  function addRow(focusColId){
+    var row = {id: uid(), values: {}};
+    state.rows.push(row);
+    save(); render();
+    var colId = focusColId || (state.columns[0] && state.columns[0].id);
+    if(colId){
+      var el = bodyEl.querySelector('tr[data-id="' + row.id + '"] input.cell[data-col="' + colId + '"]');
+      if(el) el.focus();
+    }
+  }
+
+  function deleteColumn(id){
+    if(state.columns.length <= 1){
+      alert('É preciso ter pelo menos uma coluna.');
+      return;
+    }
+    var col = state.columns.find(function(c){ return c.id === id; });
+    if(!confirm('Excluir a coluna "' + (col ? col.name : '') + '" e todo o seu conteúdo?')) return;
+    state.columns = state.columns.filter(function(c){ return c.id !== id; });
+    state.rows.forEach(function(r){ delete r.values[id]; });
+    save(); render();
+  }
+
+  function addColumn(){
+    var col = {id: 'c_' + uid(), name: 'Nova coluna'};
+    state.columns.push(col);
+    save(); render();
+    var inp = headRow.querySelector('input.col-name[data-col="' + col.id + '"]');
+    if(inp){ inp.focus(); inp.select(); }
+  }
+
+  /* ---------- exportar CSV ---------- */
+  function exportCSV(){
+    function esc(v){
+      var s = String(v == null ? '' : v);
+      return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+    }
+    var lines = [];
+    lines.push(['#', state.columns.map(function(c){ return c.name; })].flat().map(esc).join(';'));
+    state.rows.forEach(function(r, i){
+      var line = [i + 1];
+      state.columns.forEach(function(c){ line.push(r.values[c.id] || ''); });
+      lines.push(line.map(esc).join(';'));
+    });
+
+    var blob = new Blob(['\ufeff' + lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
+    var name = (state.title || 'setlist').replace(/[\\/:*?"<>|]+/g,'').trim() || 'setlist';
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 0);
+  }
+
+  /* ---------- importar CSV ---------- */
+  function detectDelimiter(line){
+    var semi = 0, comma = 0, inQ = false;
+    for(var i=0;i<line.length;i++){
+      var ch = line[i];
+      if(ch === '"') inQ = !inQ;
+      else if(!inQ){
+        if(ch === ';') semi++;
+        else if(ch === ',') comma++;
+      }
+    }
+    return semi >= comma ? ';' : ',';
+  }
+
+  function parseCSV(text){
+    text = text.replace(/^\uFEFF/, '');
+    var nl = text.indexOf('\n');
+    var firstLine = nl >= 0 ? text.slice(0, nl) : text;
+    var delim = detectDelimiter(firstLine);
+
+    var rows = [], row = [], field = '', inQ = false;
+    for(var i=0;i<text.length;i++){
+      var ch = text[i];
+      if(inQ){
+        if(ch === '"'){
+          if(text[i+1] === '"'){ field += '"'; i++; }
+          else inQ = false;
+        } else field += ch;
+      } else if(ch === '"'){ inQ = true; }
+      else if(ch === delim){ row.push(field); field = ''; }
+      else if(ch === '\n'){ row.push(field); rows.push(row); row = []; field = ''; }
+      else if(ch === '\r'){ /* ignora */ }
+      else field += ch;
+    }
+    if(field.length || row.length){ row.push(field); rows.push(row); }
+
+    return rows.filter(function(r){
+      return !(r.length === 1 && r[0].trim() === '');
+    });
+  }
+
+  function importCSV(file){
+    var reader = new FileReader();
+    reader.onload = function(e){
+      try{
+        var text = e.target.result;
+        var data = parseCSV(text);
+        if(!data.length){ alert('Arquivo CSV vazio ou inválido.'); return; }
+
+        var headers = data[0].slice();
+        var skipFirst = false;
+        if(headers.length && (headers[0].trim() === '#' || headers[0].trim() === '')){
+          headers.shift();
+          skipFirst = true;
+        }
+        if(!headers.length){ alert('Nenhuma coluna encontrada no CSV.'); return; }
+
+        if(!confirm('Importar CSV substituirá a setlist atual (' +
+                    state.rows.length + ' linha(s)). Continuar?')) return;
+
+        var newColumns = headers.map(function(h){
+          return {id: 'c_' + uid(), name: (h.trim() || 'Coluna')};
+        });
+
+        var newRows = [];
+        for(var i=1;i<data.length;i++){
+          var parts = data[i].slice();
+          if(skipFirst) parts.shift();
+          var values = {};
+          newColumns.forEach(function(col, idx){
+            var v = parts[idx] == null ? '' : String(parts[idx]);
+            if(v !== '') values[col.id] = v;
+          });
+          newRows.push({id: uid(), values: values});
+        }
+
+        state.columns = newColumns;
+        state.rows = newRows.length ? newRows : [{id: uid(), values: {}}];
+        save();
+        render();
+        alert('CSV importado: ' + newRows.length + ' música(s) e ' + newColumns.length + ' coluna(s).');
+      } catch(err){
+        console.error(err);
+        alert('Erro ao importar o CSV: ' + err.message);
+      }
+    };
+    reader.onerror = function(){ alert('Falha ao ler o arquivo.'); };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  /* ---------- botões ---------- */
+  document.getElementById('btnAddRow').addEventListener('click', function(){ addRow(); });
+  document.getElementById('btnAddCol').addEventListener('click', addColumn);
+  document.getElementById('btnImport').addEventListener('click', function(){ fileInput.click(); });
+  fileInput.addEventListener('change', function(){
+    var f = fileInput.files && fileInput.files[0];
+    if(f) importCSV(f);
+    fileInput.value = '';
+  });
+  document.getElementById('btnPrint').addEventListener('click', function(){ window.print(); });
+  document.getElementById('btnCsv').addEventListener('click', exportCSV);
+  document.getElementById('btnClear').addEventListener('click', function(){
+    if(!confirm('Apagar a setlist inteira e voltar ao padrão?')) return;
+    state = defaultState();
+    titleInput.value = '';
+    dateInput.value = '';
+    save(); render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
